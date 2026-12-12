@@ -16,10 +16,10 @@ The assistant helps contact-center agents rebook customers whose flights were ca
 
 - **Party:** everyone on one booking. **Minor:** under 18. **Adult:** 18 or over.
 - **Waiver eligible:** a yes/no flag on the booking (`waiver_eligible`). It decides whether a fare difference can apply. Nobody re-checks it (clause 1.4).
-- **Split:** rebooking one party onto more than one flight because no single flight has room for everyone.
+- **Split:** rebooking one party onto more than one flight. **3 + 1** means three travellers on one flight and one on another.
 - **Out of scope:** a request the bulletin does not let agents process. It goes to **Revenue Management**, the pricing team, for manual review.
 - **Booking data:** `waiver_eligible`, `fare_class`, `fare_paid_usd`, `earliest_acceptable_departure`, origin, destination, onward connection, and each traveller's age. If an age is missing, ask the agent. Do not assume.
-- **Flight data:** `flight_status`, `departure_datetime`, `fare_class_open`, open seats, and whether the seats are together, if known (Section 8).
+- **Flight data:** `flight_status`, `departure_datetime`, `fare_class_open`, `open_seats_total`, and `open_seats_adjacent_max` (the largest block of side-by-side seats).
 
 ## 3. Dates and scope checks
 
@@ -44,14 +44,21 @@ The waiver stays in force **through 23 Nov 2026** (1.5). Requests made after tha
 
 ## 4. Finding a flight and what a suggestion looks like
 
-1. Search every flight that passes Section 3, so the agent only ever sees available flights.
-2. **First look for one flight with room for the whole party.** Rank: (a) everyone on one flight, seated together; (b) everyone on one flight, not all seated together (show who is apart); (c) only if no flight has room for everyone, a split (Section 5). If seat adjacency is unknown, skip the (a) and (b) distinction and ask the agent to check seats together.
-3. Show at most three options, earliest departure first within a rank. All flight details below are invented for illustration.
+1. Search every flight that passes Section 3 and has enough open seats, so the agent only ever sees available flights. Compare departure times as real timestamps; a departure exactly at the earliest acceptable time is allowed.
+2. **Rank the options in this order:**
+
+| Rank | Option | When it is shown |
+|---|---|---|
+| 1 | **All on one flight**, even if not side by side. Whole party together first, then flights with a block of two or more, then the rest. | Whenever one exists |
+| 2 | **Side-by-side 3 + 1 split:** the three sit together, the one is on a different flight | Listed below rank 1, unless a flight seats the whole party together |
+| 3 | **Flagged split:** the best 3 + 1, marked `NOT seated together`, for the agent to decide | Only if ranks 1 and 2 are both empty |
+
+3. Show at most three single-flight options and three side-by-side splits, or one flagged split. Splits are built for parties of 4; other parties that fit no flight go to the agent. A block of two does not prove there is a second pair, so the agent checks the seat screen. All flight details below are invented for illustration.
 
 ```
 BOOKING: 2 adults, DEN to PHX, waiver_eligible = true
-OPTION 1 (rank a: everyone together)
-  Flight 1234, 19 Nov, 09:15, 2 seats open
+OPTION 1 (rank 1: all on one flight, together)
+  Flight 1234, 19 Nov, 09:15, 2 seats side by side
   Fare: $0 difference (clause 3.1). Note to record: STORM WAIVER DEN NOV26 + original confirmation no.
   Checks passed: dates, airports, status, earliest time, connection
 AGENT: Accept / Edit / Reject (give a reason)
@@ -66,7 +73,7 @@ Reason: requested departure 24 Nov 2026 is outside 18 to 23 Nov (clause 2.1). No
 
 ## 5. Splitting a party (families especially)
 
-**When:** only if no valid flight has room for everyone (clause 3.5).
+**When:** for ranks 2 and 3 in Section 4, when inventory does not let the party travel together (clause 3.5). Every split must also follow the rules below.
 
 1. **Minors always travel with an adult.** Any traveller under 18 needs at least one adult (18 or over) from their party on the same flight. A flight carrying a minor never leaves without an adult from that party.
 2. **Adults-only parties** (for example four adults) can be split any way.
@@ -77,7 +84,7 @@ Reason: requested departure 24 Nov 2026 is outside 18 to 23 Nov (clause 2.1). No
 7. Every flight in the split must pass Section 3. Nobody pays a fee, penalty or fare difference because of the split (3.5).
 8. Document each booking with the waiver line (Section 6) and cross-reference the other booking numbers. The agent reads both back.
 
-*Example:* two adults and two children, with only three seats together on the evening flight. Suggest evening: adult plus two children; next morning: second adult. Or, if two seats exist on each flight, an adult plus a child on each. The agent picks.
+*Example:* two adults and two children. Suggest the three-seat flight for one adult and both children, and the other flight for the second adult. If ages are not known, the split is marked `AGES NOT CONFIRMED` until the agent checks. The assistant proposes 3 + 1 only; an agent may arrange another split that follows these rules.
 
 ## 6. Fare rules
 
@@ -108,6 +115,8 @@ Reason: requested departure 24 Nov 2026 is outside 18 to 23 Nov (clause 2.1). No
 | Seat moves, exceptions | Floor lead |
 | Fare dispute, refund request, split refused | Supervisor |
 
-## 8. Open question
+## 8. Known limits
 
-**Seat data.** No seat availability file (`flight_seat_availability`) has been provided yet. Until it is, the assistant treats seat adjacency as unknown and the agent confirms seats together on the seat screen.
+- **Seat blocks:** the data gives only the largest block of side-by-side seats, not a seat map.
+- **No seat holds:** two parties can be offered the same seats, so seat counts must be refreshed after each booking.
+- **Incomplete data:** a cut-off row is skipped and reported, never offered.
