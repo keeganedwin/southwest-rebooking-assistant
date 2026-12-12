@@ -88,3 +88,69 @@ This one was for writing `REBOOKING_SPEC.md`. The service does not use it.
 > Apply the bulletin's fare rules exactly: no fare difference for waiver-eligible bookings, and the original fare-class rules for the rest. Never promise a refund; suggest, and leave the decision to the agent. The assistant never books or contacts customers, and an agent reviews every suggestion before it reaches the customer.
 >
 > Before writing anything, list what is unclear and what you would assume. Then produce a concise `REBOOKING_SPEC.md`, aiming for two pages, written for a new employee, covering suggestions, agent confirmation, split parties, fare rules, and both date ranges.
+
+## 10. Prompt to build or change the service
+
+Paste this into Claude Code at the root of this repository. It gathers into one prompt the instructions and decisions that shaped `service/`, which was built over several rounds. The two CSV files are not in the repository, so have your own copies outside it.
+
+```text
+Build service/ so that it does what REBOOKING_SPEC.md describes. Read the spec first: it is the
+source of truth for scope checks, ranking, splitting, fares, who is served first and what the
+agent confirms. Before writing code, list anything that is unclear and what you would assume.
+If something cannot be checked from the data, say so to the agent. Never guess.
+
+Stack
+- Python 3, FastAPI, Supabase (REST API, secret key) and a language model through OpenRouter
+  (default anthropic/claude-haiku-5.5). Use the standard library for HTTP calls and unittest
+  for tests.
+- Read SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, OPENROUTER_API_KEY and optionally
+  OPENROUTER_MODEL and SERVICE_DATE (replays the storm) from .env only. Never put a key in code.
+
+Data (two CSV files, never committed)
+- Bookings: booking_id, party_size, lead_passenger_name, cancelled_flight_no, origin_airport,
+  destination_airport, scheduled_departure, cancellation_time, fare_class, fare_paid_usd,
+  waiver_eligible, onward_connection_flight_no, has_checked_bags, needs_wheelchair_assist,
+  travels_with_infant, loyalty_tier, hotel_voucher_issued, earliest_acceptable_departure,
+  agent_note.
+- Flights: flight_no, origin_airport, destination_airport, departure_datetime,
+  arrival_datetime, aircraft_type, open_seats_total, open_seats_adjacent_max, fare_class_open,
+  base_fare_usd, flight_status, weather_risk_flag.
+- Skip and report cut-off rows. Loading twice must not undo seats already taken.
+
+What to build in service/
+- schema.sql: tables for bookings, flights and agent decisions, with row level security on and
+  no access for the publishable key. One database function records an acceptance and takes the
+  seats, all or nothing. A booking can be accepted only once and seats cannot be oversold.
+- load_data.py: loads the two CSV files.
+- flight_rules.py and planner.py: which rebookings are allowed, in ranked order, with who
+  travels on each flight, the fare statement, a draft note, warnings and what the agent must
+  still do.
+- prompts/rebooking.md, llm.py and recommend.py: for each cancelled booking, ask the model for
+  one rebooking from the allowed list, with a reason. Refuse anything off the list, ask once
+  more, then use the first ranked option and mark it as not chosen by the model. Stop if the
+  key or credit fails. Never send passenger names.
+- app.py: read a booking, list its options, get the model's recommendation, accept (including
+  the agent's own edit, with a reason, if it follows the rules) and reject (with a reason).
+  Recheck seats at the moment of acceptance and require the customer's yes. There is no
+  sign-in, so run it on 127.0.0.1 only.
+- allocate.py: one recommendation for every cancelled booking, written to a CSV outside the
+  repository, never giving out a seat twice and booking nothing. --rules-only skips the model.
+
+Assumptions where the spec is silent
+- fare_paid_usd is the total for the booking; show any fare difference as an estimate.
+- A flight makes an onward connection if it arrives before the onward flight departs.
+- After seats are taken, assume they came from the largest side-by-side block.
+
+Tests (no network, no cost: use a stand-in database and model)
+- Compare times as real timestamps: one real flight just before a booking's earliest
+  acceptable departure, one just after, and one exactly at it.
+- A party of 4 with no 4-seat flight but two flights covering 3 and 1, for adults only and for
+  adults with children. Never use the same flight's seats twice.
+- One adult with minors is never split. Cancelled and full flights are never offered.
+- The model cannot book a flight that is not on the list.
+
+Finish by running the tests, trying a few real bookings and updating README.md. Keep .env and
+all CSV files out of git. Show me the diff and wait for my approval before committing or pushing.
+```
+
+To change the service later, use: "Update `REBOOKING_SPEC.md` with this rule: [rule]. Then change the code and tests to match, run the tests, and show me the diff before pushing."
