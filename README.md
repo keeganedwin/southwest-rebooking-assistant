@@ -1,12 +1,21 @@
 # Southwest Storm Rebooking Assistant
 
-An assistant that helps contact-center agents rebook passengers whose flights were cancelled by the November 2026 Denver snowstorm. It suggests options; the agent reviews them and confirms with the customer.
+An assistant that helps contact-center agents rebook passengers whose flights were cancelled by the November 2026 Denver snowstorm. For each cancelled booking, fixed rules decide which rebookings are allowed and a language model recommends one of them; the agent reviews it and confirms with the customer.
 
-**Status:** a working first version of the API (FastAPI and Supabase) in [service/](service/), built from [REBOOKING_SPEC.md](REBOOKING_SPEC.md). It has no sign-in and no screen for agents yet, so run it only on your own computer.
+**Status:** a working first version of the API (FastAPI, Supabase and OpenRouter) in [service/](service/), built from [REBOOKING_SPEC.md](REBOOKING_SPEC.md). It has no sign-in and no screen for agents yet, so run it only on your own computer.
 
 ## The problem
 
 Rebooking during a storm is slow, manual work. Agents lose time in three places: finding open flights, reseating larger parties, and checking fare waiver rules.
+
+## How a rebooking is chosen
+
+1. **Rules** ([service/planner.py](service/planner.py)) list the rebookings that are allowed: dates, airports, status, earliest departure, seats, ages and ranking.
+2. **The model** picks one for each cancelled booking, reading the customer's note, and gives its reason. The prompt it receives is [service/prompts/rebooking.md](service/prompts/rebooking.md).
+3. **A check** ([service/recommend.py](service/recommend.py)) refuses any answer that is not on the allowed list. It asks once more, then falls back to the rules' first choice and says so.
+4. **The agent** accepts, edits or rejects it.
+
+Booking details and notes are sent to OpenRouter. Passenger names are not.
 
 ## Key design rules
 
@@ -23,7 +32,7 @@ Rebooking during a storm is slow, manual work. Agents lose time in three places:
 
 ## Set up
 
-You need Python 3 and a Supabase project.
+You need Python 3, a Supabase project and an OpenRouter API key.
 
 1. In Supabase, open the SQL Editor and run [service/schema.sql](service/schema.sql).
 2. Create a `.env` file in the project root. Git ignores it, and it is the only place the service reads keys from.
@@ -31,6 +40,9 @@ You need Python 3 and a Supabase project.
 ```
 SUPABASE_URL=your-project-url
 SUPABASE_SERVICE_ROLE_KEY=your-secret-key
+OPENROUTER_API_KEY=your-openrouter-key
+# Optional: which model recommends the rebooking (this is the default)
+OPENROUTER_MODEL=anthropic/claude-haiku-5.5
 # Optional: treat this as today's date, to replay the storm
 SERVICE_DATE=2026-11-18
 ```
@@ -59,16 +71,17 @@ Then open http://127.0.0.1:8000/docs to try it.
 |---|---|
 | `GET /bookings/{booking_id}` | Shows the booking. |
 | `GET /bookings/{booking_id}/options` | Suggests flights, with who travels on each, a draft note and what the agent still has to check. Add `adults` and `children` to apply the family rules. Changes nothing. |
+| `POST /bookings/{booking_id}/recommend` | Asks the model for one rebooking, with its reason and what to check. Books nothing. |
 | `POST /bookings/{booking_id}/accept` | Records the agent's choice after the customer says yes, rechecks availability and takes the seats. Send `edit: true` and a `reason` for the agent's own arrangement, which must still follow the rules. |
 | `POST /bookings/{booking_id}/reject` | Records why the agent turned a suggestion down. |
 
-## Propose rebookings for everyone
+## Recommend a rebooking for every cancelled booking
 
 ```bash
 .venv/bin/python service/allocate.py "../Proposed Rebooking Allocation.csv"
 ```
 
-Writes one row per booking per flight, with seats open, taken and left. No seat is proposed twice, urgent booking notes go first and then bookings are served in the order their flights were cancelled, and nothing is booked. The file names passengers, so keep it out of the repository.
+Asks the model once for each cancelled booking and writes its choice and reason, with seats open, taken and left (a split has one row per flight). No seat is recommended twice, time-critical booking notes go first and then bookings are served in the order their flights were cancelled, and nothing is booked. A run over 140 bookings takes about 10 minutes and costs a few cents with the default model. Add `--rules-only` to skip the model. The file names passengers, so keep it out of the repository.
 
 ## Run the tests
 
@@ -76,14 +89,15 @@ Writes one row per booking per flight, with seats open, taken and left. No seat 
 .venv/bin/python -m unittest discover -s service -v
 ```
 
-The flight rule tests also run with plain `python3`; the API tests are skipped if FastAPI is not installed.
+The tests use a stand-in for the model, so they need no key and cost nothing. The flight rule and model-step tests also run with plain `python3`; the API tests are skipped if FastAPI is not installed.
 
 ## Known limits
 
 - Seats are taken only when an agent accepts, so two parties can be offered the same ones. The second acceptance is refused if too few remain.
 - Seat data gives only the largest block of side-by-side seats. After an acceptance the service assumes the seats came from that block.
 - Onward connections are checked only when the onward flight is in the flight data. Otherwise they are flagged as not verified.
-- Booking notes are shown to the agent. Only time-critical ones change the order bookings are served.
+- The model reads booking notes when it picks, but only time-critical ones change the order bookings are served.
+- The model can word its reason differently, or pick differently, from one run to the next. The agent checks every one.
 
 ---
 

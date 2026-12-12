@@ -130,6 +130,15 @@ class Api(unittest.TestCase):
         self.database.record = booking(waiver_eligible=False, fare_paid_usd=500.0)
         self.assertIn("$300.00", self.options()["options"][0]["fare"])
 
+    def test_recommend_asks_the_model_and_books_nothing(self):
+        reply = '{"option_id": "A", "reason": "Only choice.", "note_met": null, "agent_checks": []}'
+        service.app.dependency_overrides[service.get_model] = lambda: lambda system, user: reply
+        result = self.client.post("/bookings/TEST-1/recommend").json()
+        self.assertEqual(result["status"], "RECOMMENDED")
+        self.assertEqual([f["flight_no"] for f in result["recommendation"]["flights"]], ["A3", "A1"])
+        self.assertEqual(result["reason"], "Only choice.")
+        self.assertIsNone(self.database.accepted_row)
+
     def test_unknown_booking(self):
         self.assertEqual(self.client.get("/bookings/NOPE/options").status_code, 404)
 

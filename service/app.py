@@ -13,13 +13,19 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from db import DatabaseError, Supabase, setting
+from llm import ModelError, ask
 from planner import documentation_note, edit_problem, plan
+from recommend import OPTIONS_PER_BOOKING, recommend
 
 app = FastAPI(title="Storm Rebooking Assistant")
 
 
 def get_database():
     return Supabase()
+
+
+def get_model():
+    return ask
 
 
 def today():
@@ -94,6 +100,28 @@ def options(booking_id: str, adults: int | None = None, children: int | None = N
     if database.accepted(booking_id):
         return {"status": "ALREADY REBOOKED", "reasons": [], "options": []}
     return current_plan(database, booking, adults, children)
+
+
+@app.exception_handler(ModelError)
+def model_failed(request, error):
+    return JSONResponse(status_code=502, content={"detail": f"Model: {error.message}"})
+
+
+@app.post("/bookings/{booking_id}/recommend")
+def recommendation(booking_id: str, adults: int | None = None, children: int | None = None,
+                   database=Depends(get_database), model=Depends(get_model)):
+    """Asks the model to pick one allowed rebooking. Books nothing."""
+    booking = find_booking(database, booking_id)
+    if database.accepted(booking_id):
+        return {"booking_id": booking_id, "status": "ALREADY REBOOKED", "recommendation": None}
+    result = current_plan(database, booking, adults, children, limit=OPTIONS_PER_BOOKING)
+    picked = recommend(booking, result, model)
+    return {"booking_id": booking_id,
+            "status": "RECOMMENDED" if picked["option"] else "AGENT REVIEW",
+            "recommendation": picked["option"], "reason": picked["reason"],
+            "note_met": picked["note_met"], "booking_note": result["booking_note"],
+            "agent_checks": picked["agent_checks"] + result["agent_to_do"],
+            "chosen_by": picked["chosen_by"]}
 
 
 @app.post("/bookings/{booking_id}/accept")

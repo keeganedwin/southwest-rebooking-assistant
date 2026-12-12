@@ -71,6 +71,8 @@ Reason: requested departure 24 Nov 2026 is outside 18 to 23 Nov (clause 2.1). No
 
 **Out-of-scope flag.** For checks 1, 2, 3 and 6 the assistant shows the flag above, names the failed clause and offers no flights. The agent tells the customer it is under review.
 
+**Who chooses.** The rules above decide which rebookings are allowed. A language model then recommends **one rebooking for each cancelled booking** from that list, using the booking note, and gives its reason. While one flight can take the whole party, it is offered only single flights. An answer outside the list is refused: the model is asked once more, then the first option by rank is shown and marked as not chosen by the model. Passenger names are not sent to the model. Its prompt is `service/prompts/rebooking.md`.
+
 **Who is served first.** Seats run out, so bookings are taken in this order. The default is `cancellation_time`, earliest first; an urgent booking note jumps the line.
 
 | Order | Bookings | Note contains |
@@ -114,7 +116,7 @@ Within each group, earliest `cancellation_time` goes first. Other notes (seating
 
 ## 7. Agent confirmation: nothing reaches the customer unchecked
 
-1. The assistant presents ranked options and any flags.
+1. The assistant presents the recommended rebooking with its reason, the other ranked options and any flags.
 2. **The agent checks:** flag matches the booking; both date ranges are respected; same airports; not cancelled; not earlier than the earliest acceptable time; connection works; every minor is with an adult; fare statement is correct.
 3. The agent accepts, edits or rejects each option, and the assistant records the reason.
 4. The agent gives the customer the choice and **gets the customer's yes**.
