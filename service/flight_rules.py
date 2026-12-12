@@ -5,12 +5,14 @@ Usage: python3 flight_rules.py BOOKINGS.csv FLIGHTS.csv [PARTY_SIZE]
 import csv
 import sys
 from datetime import date, datetime
+from itertools import combinations
 
 # Allow-list, so a misspelled or unknown status is never offered by accident.
 BOOKABLE_STATUSES = {"scheduled", "delayed"}
 WINDOW_START = date(2026, 11, 18)
 WINDOW_END = date(2026, 11, 23)
 SPLIT_PARTY_SIZE, LARGE_GROUP, SMALL_GROUP = 4, 3, 1
+LARGE_PARTY, MAX_FLIGHTS = 5, 4  # Parties this big may be spread over up to four flights.
 
 
 def load_csv(path):
@@ -78,8 +80,8 @@ def split_pairs(booking, flights):
     def rank(pair):
         large, small = pair
         return (not three_side_by_side(large),                        # 3 side by side first
-                max(departure(large), departure(small)),              # whole party gone soonest
-                abs(departure(large) - departure(small)))             # smallest gap
+                abs(departure(large) - departure(small)),             # smallest gap (spec 5.4)
+                max(departure(large), departure(small)))              # then whole party gone soonest
 
     candidates = sorted(
         ((large, small) for large in pool for small in pool
@@ -95,6 +97,54 @@ def split_pairs(booking, flights):
     return pairs
 
 
+def fewest_flights(booking, flights):
+    """(flight, seats) legs for a large party that no single flight can take, or [].
+
+    Uses as few flights as possible, then the smallest gap between departures.
+    """
+    size = int(booking["party_size"])
+    pool = eligible_flights(booking, flights, seats_needed=1)
+    pool = sorted({f["flight_no"]: f for f in pool}.values(), key=departure)
+
+    def open_seats(flight):
+        return int(flight["open_seats_total"])
+
+    for count in range(2, MAX_FLIGHTS + 1):
+        fits = [c for c in combinations(pool, count) if sum(map(open_seats, c)) >= size]
+        if not fits:
+            continue
+        # Each combination keeps the pool's order, so it runs from earliest to latest.
+        best = min(fits, key=lambda c: (departure(c[-1]) - departure(c[0]), departure(c[-1])))
+        legs, remaining = [], size
+        for i, flight in enumerate(sorted(best, key=open_seats, reverse=True)):
+            seats = min(open_seats(flight), remaining - (count - i - 1))  # Leave 1 per later flight.
+            legs.append((flight, seats))
+            remaining -= seats
+        return legs
+    return []
+
+
+def group_split(booking, flights, adults, children):
+    """The suggestion for a large party, in the same shape as rebooking_options."""
+    legs = fewest_flights(booking, flights)
+    if not legs:
+        return [], (f"No single flight and no split over up to {MAX_FLIGHTS} flights: "
+                    "agent to review.")
+    count = len(legs)
+    if adults is None or children is None:
+        note = (f"AGES NOT CONFIRMED. Confirm before offering: every flight with a minor needs "
+                f"an adult, so this needs {count} adults if anyone is under 18.")
+    elif children == 0:
+        note = "Adults only."
+    elif adults < count:
+        return [], (f"No split: {count} flights need {count} adults. "
+                    "Escalate to a supervisor.")
+    else:
+        note = "Every flight has an adult."
+    return [{"label": f"SPLIT across {count} flights, agent to evaluate",
+             "flights": legs, "note": note}], ""
+
+
 def age_advice(adults, children):
     """Return (split_allowed, what the agent must know)."""
     if adults is None or children is None:
@@ -103,7 +153,8 @@ def age_advice(adults, children):
     if children == 0:
         return True, "Adults only: any 3 on the first flight, any 1 on the second."
     if adults < 2:
-        return False, "No split: a party with minors needs at least 2 adults to be split."
+        return False, ("No split: a party with minors needs at least 2 adults to be split. "
+                       "Offer one flight with room for everyone, or escalate to a supervisor.")
     return True, (f"Single seat: 1 adult. Group of 3: {adults - 1} adult(s) and "
                   f"{children} child(ren).")
 
@@ -116,6 +167,7 @@ def rebooking_options(booking, flights, adults=None, children=None, limit=3):
       2. A 3 + 1 split where the 3 sit side by side.
       3. Only if neither exists: the best other 3 + 1 split, flagged for the agent.
     No split is listed when one flight can seat the whole party side by side.
+    A party of 5 or more that fits no flight gets one split over as few flights as possible.
     """
     size = int(booking["party_size"])
     if adults is not None and children is not None and adults + children != size:
@@ -128,6 +180,8 @@ def rebooking_options(booking, flights, adults=None, children=None, limit=3):
                                   departure(f)))
     options = [single_option(f, booking, children) for f in whole[:limit]]
 
+    if size >= LARGE_PARTY and not options:
+        return group_split(booking, flights, adults, children)
     if size != SPLIT_PARTY_SIZE or any(seats_together(f, booking) for f in whole):
         return options, ""
     allowed, advice = age_advice(adults, children)

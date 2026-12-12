@@ -181,6 +181,15 @@ class Ranking(unittest.TestCase):
         self.assertEqual(options[0]["label"], "ONE FLIGHT, seated together")
         self.assertFalse(splits((options, "")))
 
+    def test_split_with_the_smallest_gap_comes_first(self):
+        # Spec 5.4: two flights as close together as possible, even if they leave later.
+        early = dict(WN1046, flight_no="EARLY3", departure_datetime="2026-11-18T07:00")
+        far = dict(WN1100, flight_no="FAR1", departure_datetime="2026-11-19T07:00")
+        late = dict(WN1046, flight_no="LATE3", departure_datetime="2026-11-20T07:00")
+        near = dict(WN1100, flight_no="NEAR1", departure_datetime="2026-11-20T08:00")
+        first = split_pairs(self.HOU, [early, far, late, near])[0]
+        self.assertEqual([f["flight_no"] for f in first], ["LATE3", "NEAR1"])
+
     def test_cancelled_flight_is_never_part_of_a_split(self):
         family = booking(4, "DEN", "SMF", "2026-11-18T06:00:00")
         one_seat = dict(WN1025, flight_no="TEST1", open_seats_total="1", flight_status="scheduled")

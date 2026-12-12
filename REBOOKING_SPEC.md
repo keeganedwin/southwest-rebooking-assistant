@@ -53,7 +53,7 @@ The waiver stays in force **through 23 Nov 2026** (1.5). Requests made after tha
 | 2 | **Side-by-side 3 + 1 split:** the three sit together, the one is on a different flight | Listed below rank 1, unless a flight seats the whole party together |
 | 3 | **Flagged split:** the best 3 + 1, marked `NOT seated together`, for the agent to decide | Only if ranks 1 and 2 are both empty |
 
-3. Show at most three single-flight options and three side-by-side splits, or one flagged split. Splits are built for parties of 4; other parties that fit no flight go to the agent. A block of two does not prove there is a second pair, so the agent checks the seat screen. All flight details below are invented for illustration.
+3. Show at most three single-flight options and three side-by-side splits, or one flagged split. The 3 + 1 ranks are for parties of 4. A party of 5 or more that fits no flight gets one suggested split (Section 5); parties of 2 or 3 that fit no flight go to the agent. A block of two does not prove there is a second pair, so the agent checks the seat screen. All flight details below are invented for illustration.
 
 ```
 BOOKING: 2 adults, DEN to PHX, waiver_eligible = true
@@ -71,20 +71,31 @@ Reason: requested departure 24 Nov 2026 is outside 18 to 23 Nov (clause 2.1). No
 
 **Out-of-scope flag.** For checks 1, 2, 3 and 6 the assistant shows the flag above, names the failed clause and offers no flights. The agent tells the customer it is under review.
 
+**Who is served first.** Seats run out, so bookings are taken in this order. The default is `cancellation_time`, earliest first; an urgent booking note jumps the line.
+
+| Order | Bookings | Note contains |
+|---|---|---|
+| 1 | Time critical | `time critical` or `funeral` |
+| 2 | Everyone else | (default) |
+
+Within each group, earliest `cancellation_time` goes first. Other notes (seating, timing, wheelchair, waiting at the gate) are shown to the agent but do not change the order. Priority never overrides the checks in Section 3.
+
 ## 5. Splitting a party (families especially)
 
-**When:** for ranks 2 and 3 in Section 4, when inventory does not let the party travel together (clause 3.5). Every split must also follow the rules below.
+**When:** for ranks 2 and 3 in Section 4, or a large party that fits no flight, when inventory does not let the party travel together (clause 3.5). Every split must also follow the rules below.
 
 1. **Minors always travel with an adult.** Any traveller under 18 needs at least one adult (18 or over) from their party on the same flight. A flight carrying a minor never leaves without an adult from that party.
 2. **Adults-only parties** (for example four adults) can be split any way.
 3. **Siblings do not count as adults.** Even siblings of similar age, as long as they are under 18, must always be accompanied by an adult if the party is split. Never put minors on a flight together without an adult from their party.
-4. **Fewest flights, smallest gap.** Aim for two flights, as close together as possible.
+4. **Fewest flights, smallest gap.** Aim for two flights, as close together as possible. A party of 5 or more may need up to four; the suggestion uses as few as it can, and every flight with a minor still needs an adult.
 5. **Only one adult? Never split.** If a party has one adult with minors (for example one adult with three or more children), they can never be split and must all be on the same flight. Offer a later flight with room for everyone, or escalate to a supervisor. A party of only minors is also never split; escalate.
 6. **Customer refuses a split:** escalate to a supervisor.
 7. Every flight in the split must pass Section 3. Nobody pays a fee, penalty or fare difference because of the split (3.5).
 8. Document each booking with the waiver line (Section 6) and cross-reference the other booking numbers. The agent reads both back.
 
-*Example:* two adults and two children. Suggest the three-seat flight for one adult and both children, and the other flight for the second adult. If ages are not known, the split is marked `AGES NOT CONFIRMED` until the agent checks. The assistant proposes 3 + 1 only; an agent may arrange another split that follows these rules.
+*Example:* two adults and two children. Suggest the three-seat flight for one adult and both children, and the other flight for the second adult. If ages are not known, the split is marked `AGES NOT CONFIRMED` until the agent checks. For parties of 4 the assistant proposes 3 + 1 only; an agent may arrange another split that follows these rules.
+
+*Example:* a party of 6 with open flights of 4, 1, 1 and 1 seats. Suggest 4 + 1 + 1 (three flights are enough), for the agent to evaluate before confirming.
 
 ## 6. Fare rules
 

@@ -2,3 +2,13 @@
 .env
 .env.*
 !.env.example
+
+# Installed packages and build output
+.venv/
+__pycache__/
+.DS_Store
+node_modules/
+.next/
+
+# Passenger data never goes in the repo
+*.csv
